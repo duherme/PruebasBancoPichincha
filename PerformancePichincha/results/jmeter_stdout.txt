@@ -1,0 +1,21 @@
+WARN StatusConsoleListener The use of package scanning to locate plugins is deprecated and will be removed in a future release
+WARN StatusConsoleListener The use of package scanning to locate plugins is deprecated and will be removed in a future release
+WARN StatusConsoleListener The use of package scanning to locate plugins is deprecated and will be removed in a future release
+WARN StatusConsoleListener The use of package scanning to locate plugins is deprecated and will be removed in a future release
+Creating summariser <summary>
+Created the tree successfully using LoginTest.jmx
+Starting standalone test @ 2026 Mar 29 22:32:21 COT (1774841541656)
+Waiting for possible Shutdown/StopTestNow/HeapDump/ThreadDump message on port 4446
+summary +     45 in 00:00:08 =    5.5/s Avg:   531 Min:   472 Max:  1046 Err:     0 (0.00%) Active: 6 Started: 6 Finished: 0
+summary +    580 in 00:00:30 =   19.3/s Avg:   476 Min:   329 Max:   838 Err:     0 (0.00%) Active: 26 Started: 26 Finished: 0
+summary =    625 in 00:00:38 =   16.4/s Avg:   480 Min:   329 Max:  1046 Err:     0 (0.00%)
+summary +    611 in 00:00:30 =   20.3/s Avg:   447 Min:   329 Max:   752 Err:     0 (0.00%) Active: 40 Started: 40 Finished: 0
+summary =   1236 in 00:01:08 =   18.1/s Avg:   464 Min:   329 Max:  1046 Err:     0 (0.00%)
+summary +    599 in 00:00:30 =   19.9/s Avg:   448 Min:   334 Max:  1083 Err:     0 (0.00%) Active: 40 Started: 40 Finished: 0
+summary =   1835 in 00:01:38 =   18.7/s Avg:   459 Min:   329 Max:  1083 Err:     0 (0.00%)
+summary +    598 in 00:00:30 =   20.0/s Avg:   445 Min:   336 Max:   809 Err:     0 (0.00%) Active: 40 Started: 40 Finished: 0
+summary =   2433 in 00:02:08 =   19.0/s Avg:   455 Min:   329 Max:  1083 Err:     0 (0.00%)
+summary +    601 in 00:00:30 =   20.0/s Avg:   438 Min:   334 Max:  1151 Err:     0 (0.00%) Active: 40 Started: 40 Finished: 0
+summary =   3034 in 00:02:38 =   19.2/s Avg:   452 Min:   329 Max:  1151 Err:     0 (0.00%)
+summary +    601 in 00:00:30 =   20.0/s Avg:   437 Min:   334 Max:   942 Err:     0 (0.00%) Active: 40 Started: 40 Finished: 0
+summary =   3635 in 00:03:08 =   19.3/s Avg:   449 Min:   329 Max:  1151 Err:     0 (0.00%)

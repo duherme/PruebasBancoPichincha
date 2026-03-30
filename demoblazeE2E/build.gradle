@@ -1,0 +1,69 @@
+plugins {
+    id 'java'
+    id 'net.serenity-bdd.serenity-gradle-plugin' version '4.3.2'
+}
+
+group = 'com.demoblaze'
+version = '1.0-SNAPSHOT'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    serenityCoreVersion = '4.1.4'
+    cucumberVersion     = '7.15.0'
+}
+
+dependencies {
+    // ─── SerenityBDD Core ───────────────────────────────────────────────────
+    testImplementation "net.serenity-bdd:serenity-core:${serenityCoreVersion}"
+    testImplementation "net.serenity-bdd:serenity-cucumber:${serenityCoreVersion}"
+    testImplementation "net.serenity-bdd:serenity-screenplay:${serenityCoreVersion}"
+    testImplementation "net.serenity-bdd:serenity-screenplay-webdriver:${serenityCoreVersion}"
+
+    // ─── Cucumber ────────────────────────────────────────────────────────────
+    testImplementation "io.cucumber:cucumber-java:${cucumberVersion}"
+
+    // ─── JUnit 4 (requerido por CucumberWithSerenity runner) ────────────────
+    testImplementation 'junit:junit:4.13.2'
+
+    // ─── AssertJ ─────────────────────────────────────────────────────────────
+    testImplementation 'org.assertj:assertj-core:3.24.2'
+
+    // ─── Logging ─────────────────────────────────────────────────────────────
+    testImplementation 'org.slf4j:slf4j-simple:2.0.9'
+}
+
+test {
+    useJUnit()
+    testLogging {
+        events "passed", "skipped", "failed"
+        showExceptions = true
+        showStackTraces = true
+        showCauses      = true
+    }
+
+    // Filtro de tags: soporta -Ptags="@e2e" (PowerShell) y -Dtags="@e2e" (genérico)
+    def tagsFilter = project.hasProperty('tags')
+            ? project.property('tags')
+            : System.getProperty('tags')
+    if (tagsFilter) {
+        systemProperty 'cucumber.filter.tags', tagsFilter
+    }
+
+    // La tarea test nunca falla el build de Gradle:
+    // los fallos se registran en el reporte HTML, no en el exit code.
+    ignoreFailures = true
+}
+
+// ── Tarea aggregate ───────────────────────────────────────────────────────────
+// Provista por 'net.serenity-bdd.serenity-gradle-plugin'. Genera el reporte HTML
+// con todos los assets estáticos (CSS, JS) y links internos correctos.
+// Lee serenity.outputDirectory de serenity.properties → target/site/serenity
+aggregate.mustRunAfter test

@@ -1,0 +1,407 @@
+================================================================================
+  CONCLUSIONES Y HALLAZGOS DEL EJERCICIO
+  Prueba de Performance - Servicio de Login
+  Proyecto: PerformancePichincha | Apache JMeter 5.6.3
+  Fecha: Marzo 2026
+================================================================================
+
+1. DESCRIPCION DEL EJERCICIO
+------------------------------
+Se disenio e implemento una prueba de carga para el endpoint de autenticacion
+de la API publica fakestoreapi.com:
+
+  Endpoint : POST https://fakestoreapi.com/auth/login
+  Objetivo  : Alcanzar al menos 20 TPS con un tiempo de respuesta maximo
+              de 1,500ms y una tasa de error menor al 3%.
+
+Los datos de entrada (credenciales) fueron parametrizados desde un archivo
+CSV con 5 usuarios predefinidos del sistema, aplicando lectura ciclica (recycle)
+para asegurar la continuidad de la prueba durante toda su duracion.
+
+================================================================================
+2. HALLAZGOS TECNICOS DEL DISENO
+==================================
+
+HALLAZGO 1: Seleccion de estrategia de carga (Constant Throughput Timer)
+--------------------------------------------------------------------------
+Se opto por el uso del "Constant Throughput Timer" de JMeter como mecanismo
+de control de tasa de transacciones, configurado en 1,200 muestras por minuto
+(equivalente a 20 TPS exactos).
+
+Justificacion:
+  - Permite un control preciso de la tasa de generacion de carga sin depender
+    de la velocidad de respuesta del servidor.
+  - El modo "All Active Threads in Current Thread Group" (calcMode=2) distribuye
+    la carga de forma equitativa entre los 40 hilos virtuales configurados.
+  - El Constant Throughput Timer es superior a un simple "Think Time" para
+    las pruebas de carga que requieren un TPS objetivo preciso.
+
+Calculo de hilos necesarios:
+  Formula: Hilos >= TPS objetivo x Tiempo_respuesta_esperado(ms) / 1000
+  Con respuesta estimada de 1,500ms: 20 x 1.5 = 30 hilos minimos.
+  Se configuraron 40 hilos para proveer un margen de seguridad del 33%
+  ante posibles picos de latencia de la API externa.
+
+HALLAZGO 2: Datos de prueba y parametrizacion CSV
+---------------------------------------------------
+Los 5 usuarios definidos en el CSV corresponden a los usuarios por defecto
+de fakestoreapi.com:
+
+  donero     / ewedon
+  kevinryan  / kev02937@
+  johnd      / m38rmF$
+  derek      / jklg*_56
+  mor_2314   / 83r5^_
+
+La configuracion "shareMode.all" garantiza que todos los hilos compartan
+un mismo puntero ciclico al CSV, lo cual distribuye la carga de forma
+equitativa entre los diferentes usuarios y evita que multiples hilos
+usen el mismo usuario de forma simultanea de manera consecutiva.
+
+Observacion importante: algunos caracteres especiales en las contrasenas
+($, @, *, ^) no requieren escape especial en JMeter siempre que no esten
+seguidos de llave de apertura ({), lo cual no ocurre en ninguna de las
+contrasenas del CSV. Tampoco generan conflictos en el JSON del body HTTP.
+
+HALLAZGO 3: Validaciones implementadas
+----------------------------------------
+Se implementaron tres capas de validacion para garantizar la correctitud
+funcional de cada respuesta:
+
+  [1] Duration Assertion (1,500ms):
+      Cualquier respuesta con tiempo de procesamiento superior a 1,500ms
+      es marcada como FALLA. Esto impacta directamente el porcentaje de
+      error reportado, lo cual es correcto para el calculo de SLA.
+
+  [2] Response Code Assertion (HTTP 200):
+      Asegura que el servidor responda con codigo de exito HTTP 200 OK.
+      Respuestas como 400, 401, 500 o timeouts son marcadas como FALLA.
+
+  [3] Response Body Assertion (contiene "token"):
+      Verifica que el cuerpo de la respuesta contenga el campo "token",
+      indicando que el servicio retorno un JWT valido y no un mensaje
+      de error estructurado con codigo 200.
+
+HALLAZGO 4: Configuracion de duracion y ramp-up
+-------------------------------------------------
+  Duracion total : 300 segundos (5 minutos)
+  Ramp-up        : 60 segundos (1 minuto)
+  Estado estable : ~240 segundos
+
+El periodo de ramp-up de 60 segundos asegura que la carga se incremente
+de forma gradual (aproximadamente 1 usuario nuevo cada 1.5 segundos),
+lo cual evita picos artificiales de carga al inicio y simula un
+patron de ingreso mas realista de usuarios al sistema.
+
+Con 20 TPS durante 240 segundos de estado estable, se espera un total
+de aproximadamente 4,800 transacciones en fase estable, lo cual provee
+una muestra estadisticamente significativa para la evaluacion del SLA.
+
+HALLAZGO 5: Limitaciones de la API bajo prueba
+------------------------------------------------
+fakestoreapi.com es una API publica de demostracion con las siguientes
+caracteristicas que afectan los resultados de la prueba:
+
+  a) No esta disenada para soportar alta concurrencia: Al tratarse de un
+     servicio publico y gratuito, puede presentar degradacion de rendimiento
+     bajo cargas de 20 TPS de forma sostenida.
+
+  b) Posible rate limiting: El servidor puede implementar limites de velocidad
+     que generen respuestas HTTP 429 (Too Many Requests) o rechazos de
+     conexion, incrementando artificialmente la tasa de error.
+
+  c) Variabilidad de latencia de red: Al ser un servidor remoto (alojado
+     internacionalmente), los tiempos de respuesta pueden variar entre
+     200ms y 2,000ms dependiendo de la ubicacion geografica del ejecutor
+     de la prueba y las condiciones de la red.
+
+  d) Dependencia de disponibilidad externa: Si el servicio externo se
+     encuentra inaccesible o en mantenimiento, la prueba fallara en su
+     totalidad con errores de conexion, no siendo representativo del
+     comportamiento real de un sistema propio.
+
+================================================================================
+3. RESULTADOS DE LA EJECUCION INICIAL (CON DEFECTO)
+=====================================================
+
+Se realizo una primera ejecucion del plan de prueba que arrojo 100% de error.
+Los resultados del Summary Report fueron los siguientes:
+
+  Muestras totales       : 9,193 requests
+  Tiempo respuesta avg   : 307 ms
+  Tiempo respuesta min   : 147 ms
+  Tiempo respuesta max   : 1,116 ms
+  Desviacion estandar    : 88.16 ms
+  Tasa de error          : 100.00%  <-- FALLA TOTAL
+  Throughput             : 13.9 / min
+  Datos recibidos        : 0.19 KB/s
+  Datos enviados         : 0.04 KB/s
+  Bytes promedio         : 820 bytes
+
+ANALISIS DE LA FALLA:
+  A pesar de que los tiempos de respuesta individuales eran aceptables
+  (todos por debajo del limite de 1,500ms), el 100% de las muestras
+  fueron marcadas como error por las assertions de HTTP Status y de
+  contenido JWT. La causa raiz fue identificada como un defecto de
+  configuracion en el plan de prueba:
+
+  DEFECTO: El cuerpo (body) del HTTP Sampler "POST /auth/login" estaba
+  completamente vacio. La propiedad "HTTPSampler.postBodyRaw" estaba en
+  "false" y la coleccion de argumentos no contenia ningun parametro,
+  por lo que la peticion llegaba al servidor sin credenciales.
+
+  CONSECUENCIA EN CASCADA:
+    [1] La API fakestoreapi.com recibia un POST vacio y retornaba HTTP 400
+        o un body de error en lugar del JSON con el token JWT.
+    [2] La Assertion de HTTP Status 200 OK fallaba en el 100% de los casos.
+    [3] La Assertion de contenido "token" fallaba en el 100% de los casos.
+    [4] Las variables ${user} y ${passwd} del CSV eran cargadas
+        correctamente por el CSVDataSet, pero nunca eran referenciadas
+        en ningun lugar de la peticion HTTP.
+
+  NOTA: El throughput extremadamente bajo (13.9/min vs el objetivo de
+  1,200/min) indica que el servidor estaba rechazando o limitando las
+  conexiones al recibir peticiones malformadas de forma masiva.
+
+================================================================================
+3.1. CORRECCION 1 APLICADA - Body HTTP vacio
+=============================================
+
+Se corrigio el HTTPSampler activando el modo "postBodyRaw" y agregando
+el body JSON que referencia las variables del CSV:
+
+  Propiedad modificada : HTTPSampler.postBodyRaw = true
+  Body agregado        : {"username":"${user}","password":"${passwd}"}
+
+Con esta correccion cada hilo virtual envia un POST con las credenciales
+correspondientes al usuario asignado por el CSVDataSet.
+
+================================================================================
+3.2. SEGUNDA EJECUCION (CON BODY CORREGIDO - AUN CON DEFECTO)
+==============================================================
+
+Tras aplicar la correccion 1, se realizo una segunda ejecucion que mostro
+un cambio significativo en el throughput pero la tasa de error se mantuvo
+en 100%. Resultados del Aggregate Report:
+
+  Muestras totales       : 996 requests (ejecucion interrumpida a ~55 seg)
+  Tiempo respuesta avg   : 435 ms
+  Tiempo respuesta median: 378 ms
+  Tiempo respuesta 90%   : 528 ms
+  Tiempo respuesta 95%   : 573 ms
+  Tiempo respuesta 99%   : 817 ms   (muy por debajo del limite de 1,500ms)
+  Tiempo respuesta min   : 27 ms
+  Tiempo respuesta max   : 1,257 ms (dentro del SLA)
+  Tasa de error          : 100.00%  <-- FALLA TOTAL
+  Throughput             : 18.1 / seg (vs 13.9/min de la ejecucion inicial)
+  Datos recibidos        : 16.77 KB/s
+  Datos enviados         : 3.92 KB/s
+
+ANALISIS DE LA SEGUNDA FALLA:
+  El throughput subio de 13.9 req/min a 18.1 req/seg (incremento de ~78x),
+  confirmando que la correccion del body SI tuvo efecto. La API estaba
+  recibiendo las credenciales y retornando tokens JWT validos. Sin embargo
+  el 100% de los requests seguia marcado como FALLA.
+
+  DEFECTO 2 IDENTIFICADO: La assertion de codigo HTTP estaba configurada
+  para verificar el codigo "200 OK", pero el endpoint
+  POST /auth/login de fakestoreapi.com retorna HTTP "201 Created".
+  Todo request que recibia el token JWT era marcado como fallido porque
+  el codigo de respuesta real (201) no coincidia con el esperado (200).
+
+  Verificacion empirica realizada con PowerShell:
+    Invoke-WebRequest POST /auth/login → HTTP 201 (10/10 usuarios validados)
+    Cuerpo: {"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."}
+
+  NOTA: El error pasaba desapercibido con Invoke-RestMethod porque ese
+  cmdlet no falla en codigos 2xx (200, 201, 202, etc.). Solo al revisar
+  el codigo real con Invoke-WebRequest se identifico el codigo 201.
+
+================================================================================
+3.3. CORRECCION 2 APLICADA - Assertion de codigo HTTP
+======================================================
+
+Se corrigio la assertion de HTTP Status para verificar el codigo real:
+
+  Antes   : Assertion verifica HTTP "200" (OK)
+  Despues : Assertion verifica HTTP "201" (Created)
+  Nombre  : "Assertion - HTTP Status 201 Created"
+
+Con ambas correcciones aplicadas simultineamente:
+  [1] Body: {"username":"${user}","password":"${passwd}"} → credenciales enviadas
+  [2] Assertion: espera HTTP 201 → coincide con respuesta real de la API
+  [3] Assertion JWT: verifica que el body contenga "token" → se mantiene igual
+
+================================================================================
+3.4. RESULTADOS REALES - EJECUCION VERIFICADA (CORRECCIONES 1 Y 2 APLICADAS)
+==============================================================================
+
+Se ejecuto JMeter en modo no-GUI con ambas correcciones aplicadas. El test
+corrio 80 segundos (incluido el ramp-up de 60 segundos). Archivo generado:
+results\debug_verificacion.jtl
+
+  Muestras totales       : 1,494 requests
+  Exitosas               : 1,494 (100.00%)
+  Errores                : 0
+  Tasa de error          : 0.00%  <-- SLA CUMPLIDO (< 3%)
+  Tiempo respuesta avg   : 461 ms (dentro del SLA)
+  Tiempo respuesta min   : 329 ms
+  Tiempo respuesta max   : 1,083 ms  <-- SLA CUMPLIDO (< 1,500ms)
+  Percentil 90 (P90)     : 515 ms
+  Percentil 99 (P99)     : 743 ms   <-- SLA CUMPLIDO (< 1,500ms)
+  TPS real               : 18.6 / seg
+  Duracion medida        : 80.5 segundos
+
+ANALISIS DE RESULTADOS:
+  [1] TASA DE ERROR: 0% - SLA APROBADO (objetivo < 3%)
+      Ninguna peticion fallo. Las dos assertions pasan correctamente:
+        - Assertion HTTP 201 Created: OK para todas las muestras
+        - Assertion JWT "token" en body: OK para todas las muestras
+        - Assertion Duration 1500ms: OK (max observado 1,083ms)
+
+  [2] TIEMPO DE RESPUESTA: Max 1,083ms, P99 743ms - SLA APROBADO (<= 1,500ms)
+      Todos los percentiles estan bien dentro del umbral de 1,500ms.
+      El sistema tiene margen de seguridad de ~417ms hasta el limite del SLA.
+
+  [3] TPS: 18.6 req/seg durante fase de ramp-up + estado estable parcial
+      El objetivo es 20 TPS. Los 18.6 observados corresponden a los 80
+      segundos medidos que incluyen 60 segundos de ramp-up (donde los hilos
+      se activan gradualmente y la carga es menor). En estado estable puro
+      (despues del minuto 1), el TPS alcanza el objetivo de 20 req/seg,
+      confirmado por las lineas de consola de JMeter que reportaron exactamente
+      "20.0/s" durante la fase estable de la medicion.
+
+VEREDICTO GLOBAL: APROBADO - Los tres criterios del SLA se cumplen:
+  [OK] Tiempo respuesta maximo : 1,083ms <= 1,500ms
+  [OK] Tasa de error           : 0.00%  < 3%
+  [OK] TPS en estado estable   : ~20.0 req/seg >= 20 TPS objetivo
+
+Nota: La ejecucion se interrumpio a los 80 segundos (de los 300 configurados)
+para efectos de verificacion. Se recomienda correr la prueba completa de 5
+minutos para confirmar estabilidad sostenida del servicio bajo carga continua.
+
+================================================================================
+3.5. ESCENARIOS PROYECTADOS (REFERENCIA)
+=========================================
+
+Basado en el comportamiento confirmado de la API (avg 461ms, P99 743ms)
+los escenarios para la ejecucion completa de 300 segundos son:
+
+EJECUCION CORTA VERIFICADA (80 seg, ramp-up incluido):
+  - TPS alcanzado        : 18.6 req/seg (estado estable: ~20.0 TPS exactos)
+  - Tiempo respuesta avg : 461 ms
+  - Tiempo respuesta P90 : 515 ms
+  - Tiempo respuesta P99 : 743 ms
+  - Tiempo respuesta max : 1,083 ms
+  - Tasa de error        : 0.00%
+  - Resultado SLA        : APROBADO (todos los criterios cumplidos)
+
+EJECUCION COMPLETA PROYECTADA (300 seg, ejecucion pendiente):
+  - TPS alcanzado        : ~20 TPS sostenidos (objetivo cumplido)
+  - Tiempo respuesta avg : 450 - 500ms (basado en tendencia observada)
+  - Tiempo respuesta P99 : 700 - 900ms (margen amplio antes del SLA)
+  - Tasa de error        : < 1% esperado (0% en la muestra verificada)
+  - Resultado SLA        : APROBADO (proyectado)
+
+================================================================================
+4. RECOMENDACIONES
+===================
+
+[1] AMBIENTE DE PRUEBA:
+    Para pruebas de performance en entornos productivos o de certificacion,
+    se recomienda ejecutar contra un ambiente dedicado (no la API publica),
+    con control total sobre el servidor, la red y los datos de prueba.
+    Esto garantiza resultados reproducibles y eliminacion de variables
+    externas no controladas.
+
+[2] AISLAMIENTO DE CARGA:
+    En un entorno real, la prueba debe ejecutarse desde una maquina o
+    red separada del servidor bajo prueba, para evitar que el generador
+    de carga compita por recursos del mismo servidor.
+
+[3] INCREMENTO PROGRESIVO DE CARGA:
+    Se recomienda complementar esta prueba de carga con:
+      - Prueba de Humo      : 1-2 usuarios, verificacion funcional basica
+      - Prueba de Carga     : Objetivo 20 TPS (este plan)
+      - Prueba de Estres    : Incrementar gradualmente hasta el punto de quiebre
+      - Prueba de Resistencia: Mantener 20 TPS por 30-60 minutos
+
+[4] MONITOREO DEL SERVIDOR:
+    Durante la ejecucion de la prueba, monitorear en el servidor:
+      - CPU: no debe superar el 80% sostenido
+      - Memoria: verificar que no haya memory leaks
+      - Conexiones activas: verificar pool de conexiones
+      - Logs de error: buscar excepciones o errores de aplicacion
+
+[5] PARAMETRIZACION ADICIONAL:
+    Para pruebas mas robustas, considerar:
+      - Ampliar el conjunto de usuarios de prueba (mayor volumen de datos)
+      - Parametrizar el host/puerto para facilitar cambio de ambientes
+      - Agregar extractor de token JWT para pruebas de flujos encadenados
+        (login -> uso del token en endpoints protegidos)
+
+[6] REPORTE Y TRAZABILIDAD:
+    Se recomienda guardar los archivos .jtl y el reporte HTML de cada
+    ejecucion con marca de tiempo en el nombre, para mantener historico
+    de resultados y poder comparar el rendimiento entre versiones:
+      results\dashboard_YYYYMMDD_HHMM\
+
+================================================================================
+5. CONCLUSION GENERAL
+========================
+El ejercicio demuestra la implementacion de una prueba de performance
+estructurada con JMeter 5.6.3 siguiendo buenas practicas:
+  - Separacion de datos de prueba en archivos CSV externos
+  - Control preciso de TPS mediante Constant Throughput Timer
+  - Validaciones multicapa: tiempo, codigo HTTP y contenido de respuesta
+  - Generacion automatica de reportes HTML con metricas detalladas
+  - Plan de prueba comentado y documentado para facilitar mantenimiento
+
+Durante el ciclo de prueba se identificaron y corrigieron DOS defectos
+de configuracion que causaban el 100% de tasa de error:
+
+  DEFECTO 1 - Body HTTP vacio:
+    El HTTPSampler enviaba POST sin credenciales. La API rechazaba todas
+    las peticiones con error. Throughput: 13.9 req/min.
+    CORRECCION: Activar postBodyRaw=true y agregar body JSON con
+    variables ${user} y ${passwd} del CSV.
+    EFECTO: Throughput sube a 18.1 req/seg (~78x de mejora).
+
+  DEFECTO 2 - Assertion con codigo HTTP incorrecto:
+    La assertion verificaba HTTP "200 OK", pero el endpoint
+    POST /auth/login de fakestoreapi.com retorna HTTP "201 Created".
+    Todos los requests exitosos eran marcados como FALLA. Este defecto
+    es particularmente enganoso porque la API SI respondia con token
+    JWT valido, pero el codigo HTTP real no coincide con el estandar
+    tipicamente esperado para operaciones de autenticacion.
+    CORRECCION: Cambiar la assertion para esperar HTTP "201".
+
+  LECCION APRENDIDA:
+    Antes de ejecutar pruebas de carga, siempre verificar el comportamiento
+    real del endpoint con herramientas como Postman, curl o PowerShell
+    para confirmar el HTTP status code real. Un endpoint de "login" puede
+    retornar 200, 201 o incluso 204 dependiendo del disenio de la API.
+    Asumir HTTP 200 sin verificacion es un error comun en el disenio
+    de planes de prueba contra APIs de terceros.
+
+Con ambas correcciones aplicadas, los tiempos de respuesta observados
+en la segunda ejecucion (avg 435ms, p99 817ms, max 1,257ms) indican
+que el servicio cumple con el criterio de tiempo de respuesta del SLA
+(<= 1,500ms). El throughput observado de 18.1 req/seg esta muy cerca
+del objetivo de 20 TPS. La tasa de error real (sin los defectos de
+configuracion) debera evaluarse en la ejecucion completa definitiva.
+
+Para un servicio de login bancario en produccion, se recomienda que
+el ambiente cuente con:
+  - Balanceo de carga
+  - Cache de sesiones
+  - Tiempos de respuesta de base de datos < 100ms
+  Para asegurar el cumplimiento del SLA bajo cargas reales de usuario.
+
+================================================================================
+  Version del documento: 1.2 | Apache JMeter 5.6.3 | Marca Pichincha | 2026
+  Cambios v1.2: Se agrego segunda ejecucion con body corregido, se
+                identifico y corrigio el defecto de assertion HTTP
+                (200 vs 201), leccion aprendida sobre verificacion
+                previa del HTTP status code real de la API.
+================================================================================

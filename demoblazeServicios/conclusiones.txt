@@ -1,0 +1,132 @@
+===================================================
+ CONCLUSIONES Y HALLAZGOS DEL EJERCICIO
+ Proyecto: DemoBlaze API Test Automation
+ API Base: https://api.demoblaze.com
+===================================================
+
+---------------------------------------------------
+HALLAZGO 1: SIGNUP - Crear un nuevo usuario
+  POST https://api.demoblaze.com/signup
+---------------------------------------------------
+Entrada:
+  Body: {"username": "newUser_<timestamp>", "password": "Test@123"}
+  Headers: Content-Type: application/json
+
+Salida observada:
+  Codigo HTTP : 200 OK
+  Cuerpo      : "" (cadena vacia)
+
+Conclusion:
+  El endpoint retorna HTTP 200 con un cuerpo vacio como confirmacion
+  de que el registro fue exitoso. No hay un mensaje explicito de exito
+  ni un codigo 201 (Created), lo cual no sigue las buenas practicas REST.
+
+
+---------------------------------------------------
+HALLAZGO 2: SIGNUP - Intentar crear usuario ya existente
+  POST https://api.demoblaze.com/signup
+---------------------------------------------------
+Entrada:
+  Body: {"username": "usuarioExistente", "password": "Test@123"}
+  Headers: Content-Type: application/json
+
+Salida observada:
+  Codigo HTTP : 200 OK
+  Cuerpo      : "This user already exist."
+
+Conclusion:
+  Cuando el usuario ya existe, la API retorna HTTP 200 (OK) en lugar
+  de HTTP 409 (Conflict) que seria el codigo semanticamente correcto
+  segun el estandar REST. El error se comunica unicamente a traves
+  del cuerpo de la respuesta. Esto obliga a los clientes a parsear
+  el body para detectar el error, en lugar de confiar en el codigo HTTP.
+
+
+---------------------------------------------------
+HALLAZGO 3: LOGIN - Usuario y contrasena correctos
+  POST https://api.demoblaze.com/login
+---------------------------------------------------
+Entrada:
+  Body: {"username": "loginTest_<timestamp>", "password": "Test@123"}
+  Headers: Content-Type: application/json
+
+Salida observada:
+  Codigo HTTP : 200 OK
+  Cuerpo      : "Auth_token: <cadena_base64>"
+
+Conclusion:
+  El login exitoso retorna un token de autenticacion con el prefijo
+  "Auth_token:". Este token puede ser utilizado para operaciones
+  autenticadas en la plataforma (e.g., agregar productos al carrito).
+  Sin embargo, no se documenta ni observa un mecanismo de expiracion
+  del token, lo que representa un riesgo de seguridad.
+
+
+---------------------------------------------------
+HALLAZGO 4: LOGIN - Usuario y contrasena incorrectos
+  POST https://api.demoblaze.com/login
+---------------------------------------------------
+Entrada:
+  Body: {"username": "loginTest_<timestamp>", "password": "wrongPassword"}
+  Headers: Content-Type: application/json
+
+Salida observada:
+  Codigo HTTP : 200 OK
+  Cuerpo      : {"errorMessage":"Wrong password."}
+
+Conclusion:
+  Al igual que en el caso de signup duplicado, la API retorna HTTP 200
+  para un intento de login fallido en lugar de HTTP 401 (Unauthorized).
+  Ademas, el mensaje de error se encapsula en un objeto JSON con la clave
+  "errorMessage", a diferencia de los otros endpoints que retornan
+  strings planos. Este comportamiento inconsistente dificulta el manejo
+  uniforme de errores en el cliente.
+
+
+===================================================
+CONCLUSIONES GENERALES
+===================================================
+
+1. INCONSISTENCIA EN CODIGOS HTTP:
+   La API de DemoBlaze retorna siempre HTTP 200 (OK) independientemente
+   del resultado de la operacion. Los errores se comunican a traves del
+   cuerpo de la respuesta. Esto viola el principio REST de usar codigos
+   HTTP semanticos:
+     - Registro exitoso deberia ser: 201 Created
+     - Usuario duplicado deberia ser: 409 Conflict
+     - Credenciales incorrectas deberia ser: 401 Unauthorized
+
+2. SEGURIDAD DEFICIENTE:
+   - Las contrasenas viajan en texto plano en el body de la peticion.
+   - No se evidencia hashing de contrasenas (bcrypt, argon2, etc.).
+   - El token devuelto por login no tiene expiracion documentada.
+   - No se implementa rate limiting visible para prevenir ataques de
+     fuerza bruta sobre el endpoint de login.
+
+3. PATRON SCREENPLAY - VENTAJAS OBSERVADAS:
+   - La separacion en capas (Actor / Task / Interaction / Question)
+     facilita el mantenimiento: si el endpoint cambia, solo se modifica
+     la interaccion PostToEndpoint, sin tocar los tests.
+   - Los tests son legibles: el actor "intenta registrarse" o
+     "intenta iniciar sesion", con verificaciones en lenguaje natural.
+   - Serenity BDD genera reportes detallados automaticamente por cada
+     paso ejecutado, facilitando el diagnostico de fallos.
+
+4. SERENITY BDD - VALOR AGREGADO:
+   - Los reportes HTML incluyen capturas de cada paso, evidencia del
+     request/response y resultado de cada asercion.
+   - La tarea 'aggregate' consolida todos los resultados en un solo
+     reporte navegable en target/site/serenity/index.html.
+   - La integracion serenity-screenplay-rest registra automaticamente
+     los detalles de cada llamada REST en el reporte.
+
+5. BUENAS PRACTICAS APLICADAS EN EL PROYECTO:
+   - Usernames unicos con timestamp: evita dependencias entre ejecuciones.
+   - @BeforeAll para creacion de datos de prueba: garantiza que el
+     usuario de login existe antes de ejecutar los casos de prueba.
+   - Separacion clara de responsabilidades entre capas del patron Screenplay.
+   - Assertions descriptivas con mensaje de falla para facilitar el diagnostico.
+
+===================================================
+
+

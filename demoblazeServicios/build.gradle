@@ -1,0 +1,33 @@
+plugins {
+    id 'java'
+    id 'net.serenity-bdd.serenity-gradle-plugin' version '5.3.7'
+}
+
+group = 'org.example'
+version = '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    serenityVersion = '5.3.7'
+}
+
+dependencies {
+    testImplementation "net.serenity-bdd:serenity-core:${serenityVersion}"
+    testImplementation "net.serenity-bdd:serenity-junit5:${serenityVersion}"
+    testImplementation "net.serenity-bdd:serenity-screenplay:${serenityVersion}"
+    testImplementation "net.serenity-bdd:serenity-screenplay-rest:${serenityVersion}"
+    testImplementation "io.rest-assured:rest-assured:5.4.0"
+    testImplementation "com.fasterxml.jackson.core:jackson-databind:2.17.0"
+    testImplementation "org.junit.jupiter:junit-jupiter-api:5.10.2"
+    testRuntimeOnly  "org.junit.jupiter:junit-jupiter-engine:5.10.2"
+    testImplementation "org.hamcrest:hamcrest:2.2"
+}
+
+test {
+    useJUnitPlatform()
+}
+
+test.finalizedBy(aggregate)
