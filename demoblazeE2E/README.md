@@ -110,6 +110,7 @@ src/test/
 .\gradlew clean test
 
 # Filtrar por tag — usar -Ptags (compatible con PowerShell)
+.\gradlew clean test -Ptags="@e2e"
 .\gradlew clean test -Ptags="@login"
 .\gradlew clean test -Ptags="@carrito"
 .\gradlew clean test -Ptags="@login and @exitoso"
